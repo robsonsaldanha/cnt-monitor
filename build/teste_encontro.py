@@ -411,6 +411,25 @@ def teste_ponta_a_ponta_pelo_id():
         p.kill()
 
 
+def teste_implantar_fixa_o_relay_ip_do_coturn():
+    """Sem relay-ip o coturn abre a retransmissão no IP por onde o cliente chegou: no TLS (443) é o 127.0.0.1 do
+    nginx, e nada passava. O implantar.sh acha o IP da placa de rede pela rota e garante a linha, com backup."""
+    sh = open(os.path.join(RAIZ, "servidor-vps", "implantar.sh"), encoding="utf-8").read()
+    assert 'echo "relay-ip=$IP_RELAY" | sudo tee -a "$TURNCONF"' in sh and "sudo systemctl restart coturn" in sh
+    assert ".pre-relay-ip-" in sh                                   # backup antes de mexer
+    assert sh.index("relay-ip=$IP_RELAY") < sh.index("# instalador da última release")
+    bash = shutil.which("bash")
+    if not bash:
+        return
+    linha = next(x for x in sh.splitlines() if x.startswith("IP_RELAY="))
+    awk = linha[linha.index("awk '"):linha.rindex("')")] + "'"
+    for rota, ip in (("1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.5 uid 1000 \n    cache", "10.0.0.5"),
+                     ("1.1.1.1 dev ens3 src 143.0.0.9 uid 0", "143.0.0.9"),
+                     ("", "")):
+        r = subprocess.run([bash, "-c", f"printf '{rota}' | {awk}"], capture_output=True, text=True)
+        assert r.stdout.strip() == ip, (rota, r.stdout, r.stderr)
+
+
 if __name__ == "__main__":
     try:
         for nome, f in list(globals().items()):
