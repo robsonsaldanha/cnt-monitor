@@ -466,6 +466,7 @@ def teste_implantar_roda_a_versao_nova_de_si_mesmo():
                             ("curl", "printf 200"), ("ip", "echo '1.1.1.1 dev eth0 src 10.0.0.5 uid 0'")):
             with open(os.path.join(falsos, nome), "w", encoding="utf-8", newline="\n") as f:
                 f.write(f"#!/bin/bash\n{corpo}\n")
+            os.chmod(os.path.join(falsos, nome), 0o755)    # sem o bit de execução o Linux usa o sudo de verdade
         vhost = os.path.join(tmp, "vhost")
         with open(vhost, "w") as f:
             f.write("rewrite ^ /index.html break\n")
