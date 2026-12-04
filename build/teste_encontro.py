@@ -430,6 +430,59 @@ def teste_implantar_fixa_o_relay_ip_do_coturn():
         assert r.stdout.strip() == ip, (rota, r.stdout, r.stderr)
 
 
+def teste_implantar_roda_a_versao_nova_de_si_mesmo():
+    """O git merge do implantar.sh pode trocar o próprio script: os passos novos valem já na primeira execução, e os
+    serviços que mudaram no mesmo merge são reiniciados (a comparação parte do commit de antes do merge)."""
+    bash, git = shutil.which("bash"), shutil.which("git")
+    if not bash or not git:
+        return
+    sh = open(os.path.join(RAIZ, "servidor-vps", "implantar.sh"), encoding="utf-8").read()
+    assert "22022" not in sh and "robson@" not in sh            # endereço, porta e usuário da VPS fora do git
+    tmp = tempfile.mkdtemp(prefix="mpc-teste-implantar-")
+    try:
+        def g(*a, cwd):
+            subprocess.run([git, *a], cwd=cwd, check=True, capture_output=True)
+        origem, dir_ = os.path.join(tmp, "origem"), os.path.join(tmp, "vps")
+        os.makedirs(os.path.join(origem, "servidor-vps"))
+        g("init", "-q", "-b", "main", cwd=origem)
+        g("config", "user.email", "t@t", cwd=origem)
+        g("config", "user.name", "t", cwd=origem)
+        alvo = os.path.join(origem, "servidor-vps", "implantar.sh")
+        with open(alvo, "w", encoding="utf-8", newline="\n") as f:
+            f.write(sh)
+        g("add", "-A", cwd=origem)
+        g("commit", "-qm", "1", cwd=origem)
+        g("clone", "-q", origem, dir_, cwd=tmp)
+        # o merge traz um passo novo no próprio script e um encontro.js novo
+        with open(alvo, "w", encoding="utf-8", newline="\n") as f:
+            f.write(sh.replace("\nexit\n}", "\necho PASSO-NOVO-RODOU\nexit\n}"))
+        with open(os.path.join(origem, "servidor-vps", "encontro.js"), "w") as f:
+            f.write("//\n")
+        g("add", "-A", cwd=origem)
+        g("commit", "-qm", "2", cwd=origem)
+        falsos = os.path.join(tmp, "bin")
+        os.makedirs(falsos)
+        for nome, corpo in (("sudo", 'exec "$@"'), ("systemctl", 'echo "systemctl $*"'), ("nginx", "true"),
+                            ("curl", "printf 200"), ("ip", "echo '1.1.1.1 dev eth0 src 10.0.0.5 uid 0'")):
+            with open(os.path.join(falsos, nome), "w", encoding="utf-8", newline="\n") as f:
+                f.write(f"#!/bin/bash\n{corpo}\n")
+        vhost = os.path.join(tmp, "vhost")
+        with open(vhost, "w") as f:
+            f.write("rewrite ^ /index.html break\n")
+        cmd = (f'export PATH="$(cd "$1" && pwd):$PATH" IMPLANTAR_DIR="$(cd "$2" && pwd)" IMPLANTAR_VHOST="$3"; '
+               'bash "$IMPLANTAR_DIR/servidor-vps/implantar.sh"')
+        u = lambda c: c.replace("\\", "/")
+        r = subprocess.run([bash, "-c", cmd, "x", u(falsos), u(dir_), u(vhost)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "implantar.sh mudou: rodando a versão nova" in r.stdout, r.stdout
+        assert "PASSO-NOVO-RODOU" in r.stdout, r.stdout                       # a versão nova rodou de primeira
+        assert "systemctl restart cnt-monitor-encontro" in r.stdout, r.stdout  # o encontro.js novo ainda conta
+        assert r.stdout.count("código:") == 1, r.stdout
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     try:
         for nome, f in list(globals().items()):
