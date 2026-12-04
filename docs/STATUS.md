@@ -4,7 +4,7 @@ Atualizado em 2026-11-18. As funcionalidades completas estão no [README](../REA
 
 ## Versão atual
 
-- **3.16.3** (`src/monitorpc/config.py`, `VERSAO`), tag `v3.16.3`. A release no GitHub traz
+- **3.16.4** (`src/monitorpc/config.py`, `VERSAO`), tag `v3.16.4`. A release no GitHub traz
   `CNTMonitor-Setup-<versão>.exe`, `MonitorDoPC-Setup-<versão>.exe` (nome antigo, para instalações antigas) e
   `cnt-monitor_<versão>_amd64.deb`.
 - Repositório: `robsonsaldanha/cnt-monitor` (**privado** desde 2026-11-25; até a 3.11.1 GPL v3, da 3.12.0 em diante Licença de Uso, veja [ESTRATEGIA-PREMIUM.md](ESTRATEGIA-PREMIUM.md)). Os instaladores saem da VPS, não do GitHub.
@@ -48,6 +48,7 @@ Atualizado em 2026-11-18. As funcionalidades completas estão no [README](../REA
 | 3.16.1 | Repositório privado: o CI envia os instaladores à VPS e a VPS só publica com assinatura válida; documentação atualizada; instalador de nome antigo não fica no recebimento |
 | 3.16.2 | Publicação na VPS: o .exe e o .deb chegam em momentos diferentes e cada um é publicado quando chega; o recebimento não guarda sobras (versão já publicada ou mais velha, .sig sem arquivo há 1 dia, arquivo sem .sig há 2 dias) |
 | 3.16.3 | Acesso remoto: o retransmissor TLS (443) entregava o endereço mas não passava dados (o coturn abria a retransmissão no 127.0.0.1 do nginx); o `implantar.sh` garante `relay-ip` com o IP da placa de rede da VPS (backup do arquivo e reinício do coturn). Sem isso, rede que bloqueia a 3478 ficava em "Conferindo a senha…" e o pedido de aceite não aparecia |
+| 3.16.4 | `implantar.sh` todo num bloco `{ ... }` (o bash lê inteiro antes de rodar) e, se o merge trouxer um `implantar.sh` novo, roda a versão nova na hora (`IMPLANTAR_ANTES` leva o commit de antes do merge, para os reinícios de serviço valerem); cabeçalho sem porta nem usuário da VPS (atalho `ssh cnt-vps`); teste com git e comandos simulados |
 
 ## Como publicar uma versão
 
