@@ -1,4 +1,7 @@
 [
+  {"versao": "3.16.3", "data": "2026-12-04", "itens": [
+    {"tipo": "correcao", "texto": "Acesso remoto: entre computadores em redes diferentes, a conexão às vezes não terminava. O técnico ficava em “Conferindo a senha…” e o pedido para permitir o acesso nunca aparecia do outro lado. Agora a conexão também funciona nas redes mais fechadas, como as de empresas."}
+  ]},
   {"versao": "3.16.2", "data": "2026-11-25", "itens": [
     {"tipo": "melhoria", "texto": "Ajustes internos de manutenção. Nada muda no uso do programa."}
   ]},

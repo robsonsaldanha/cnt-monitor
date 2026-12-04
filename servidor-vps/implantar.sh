@@ -2,8 +2,8 @@
 # Atualiza a VPS com o que está na main: roda NA VPS, como o usuário robson (com sudo sem senha).
 #   ssh -p 22022 robson@<vps> 'bash /var/www/html_cntmonitor/servidor-vps/implantar.sh'
 # Faz, nesta ordem: git pull da main; copia as units do systemd e reinicia o encontro se mudaram; garante o trecho do
-# changelog no nginx (com backup e `nginx -t`); copia agora o instalador da última release (sem esperar o timer de 30 min);
-# confere o resultado. Pode rodar quantas vezes quiser: sem mudança, não mexe em nada.
+# changelog no nginx (com backup e `nginx -t`); garante o relay-ip do coturn (com backup); copia agora o instalador da
+# última release (sem esperar o timer de 30 min); confere o resultado. Pode rodar quantas vezes quiser: sem mudança, não mexe em nada.
 set -euo pipefail
 
 DIR=/var/www/html_cntmonitor
@@ -63,6 +63,24 @@ PY
   fi
 fi
 
+# coturn: relay-ip fixo no IP da placa de rede. Sem ele o coturn abre a retransmissão no IP por onde o cliente chegou;
+# no TLS (443) o cliente chega pelo nginx em 127.0.0.1, e a retransmissão presa no 127.0.0.1 entregava o endereço
+# mas não passava nenhum dado. O arquivo da VPS tem o segredo (fora do git): só esta linha é garantida, com backup.
+TURNCONF=""
+for c in /etc/turnserver.conf /etc/coturn/turnserver.conf; do
+  if sudo test -f "$c"; then TURNCONF=$c; break; fi
+done
+IP_RELAY=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')
+if [ -z "$TURNCONF" ] || [ -z "$IP_RELAY" ]; then
+  echo "AVISO: coturn sem relay-ip (arquivo: ${TURNCONF:-não achado}, IP: ${IP_RELAY:-não achado})" >&2
+elif ! sudo grep -qx "relay-ip=$IP_RELAY" "$TURNCONF"; then
+  sudo cp "$TURNCONF" "$TURNCONF.pre-relay-ip-$(date +%Y%m%d%H%M%S)"
+  sudo sed -i '/^relay-ip=/d' "$TURNCONF"
+  echo "relay-ip=$IP_RELAY" | sudo tee -a "$TURNCONF" >/dev/null
+  sudo systemctl restart coturn
+  echo "coturn: relay-ip definido e serviço reiniciado"
+fi
+
 # instalador da última release, agora
 sudo systemctl start cnt-monitor-baixar.service
 echo "instalador: $(cat /var/www/cntmonitor_downloads/ultima.json)"
@@ -73,3 +91,4 @@ for url in https://cntoficial.com.br/monitor/changelog/ https://cntoficial.com.b
   echo "$codigo $url"
 done
 systemctl is-active cnt-monitor-encontro
+systemctl is-active coturn
