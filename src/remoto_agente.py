@@ -865,6 +865,36 @@ class Agente:
         self._caminho = asyncio.ensure_future(self._manter_caminho())
         self._avisar()
 
+    async def _completar_enderecos(self, sdp):
+        """Com BUNDLE o aiortc fica com uma ligação só e entrega a ela apenas os endereços da primeira parte
+        da resposta; os que o técnico mandou em outra parte iam junto com a ligação descartada. Sem nenhum,
+        este lado não testava caminho algum ("pares ICE (0)") e só ligava se o técnico chegasse aqui sozinho,
+        o que entre redes diferentes não acontece. Aqui a ligação que sobra recebe todos os que faltam."""
+        from aiortc.sdp import candidate_from_sdp
+        try:
+            self._log("resposta por parte: " + "; ".join(
+                f"{p['mid']} {p['tipo']}: {p['resumo']}" for p in remoto.candidatos_por_parte(sdp)))
+            linhas = remoto.candidatos_unicos(sdp)
+            for t in list(self.pc._RTCPeerConnection__iceTransports):
+                try:
+                    c = t._connection
+                    conhecidos = {(x.transport.lower(), x.host, x.port, x.component) for x in c._remote_candidates}
+                except Exception:  # noqa: BLE001  (campos internos do aioice: sem eles manda todos; repetido é ignorado)
+                    c, conhecidos = None, set()
+                novos = 0
+                for linha in linhas:
+                    cand = candidate_from_sdp(linha)
+                    if (cand.protocol.lower(), cand.ip, cand.port, cand.component) in conhecidos:
+                        continue
+                    await t.addRemoteCandidate(cand)
+                    novos += 1
+                if c is not None:
+                    self._log(f"ligação: {len(c._remote_candidates)} endereços do técnico, {len(c._protocols)} portas "
+                              f"locais, {len(c._check_list)} pares"
+                              + (f"; {novos} endereços vieram de outra parte da resposta" if novos else ""))
+        except Exception as e:  # noqa: BLE001  (é um reforço: sem ele a sessão segue como antes)
+            self._log(f"não consegui completar os endereços do técnico: {type(e).__name__}: {e}")
+
     async def _log_pares(self):
         """Diagnóstico: enquanto o ICE não conecta, registra a cada 5 s o estado de cada par de candidatos."""
         try:
@@ -937,6 +967,7 @@ class Agente:
             try:
                 await self.pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="answer"))
                 self._log(f"resposta do técnico: {remoto.resumo_candidatos(sdp)}")
+                await self._completar_enderecos(sdp)
                 asyncio.ensure_future(self._log_pares())
             except Exception:  # noqa: BLE001  (SDP que o WebRTC não aceita)
                 await self.encerrar("O código de resposta não serve para este convite. Gere outro convite.")

@@ -324,6 +324,39 @@ def resumo_candidatos(sdp):
     return ", ".join(f"{k} {n}" for k, n in sorted(contas.items())) or "nenhum endereço"
 
 
+_RE_PARTE = re.compile(r"^m=(\w+)", re.M)
+_RE_MID = re.compile(r"^a=mid:(\S+)", re.M)
+_RE_LINHA_CANDIDATO = re.compile(r"^a=candidate:([^\r\n]+)", re.M)
+
+
+def candidatos_por_parte(sdp):
+    """Cada parte (m=) do SDP: [{mid, tipo, resumo}], sem os endereços. Para o log: mostra em que parte
+    o outro lado mandou os endereços."""
+    partes = []
+    for bloco in re.split(r"(?=^m=)", sdp or "", flags=re.M)[1:]:
+        tipo = _RE_PARTE.match(bloco)
+        mid = _RE_MID.search(bloco)
+        partes.append({"mid": mid.group(1) if mid else "?", "tipo": tipo.group(1) if tipo else "?",
+                       "resumo": resumo_candidatos(bloco)})
+    return partes
+
+
+def candidatos_unicos(sdp):
+    """Os endereços de todas as partes do SDP, sem repetir (protocolo, IP, porta, componente), no formato
+    que vem depois de "a=candidate:". Com BUNDLE só sobra uma ligação, e o aiortc entrega a ela só os
+    endereços da primeira parte: os que o outro lado mandou em outra parte se perdiam."""
+    vistos, out = set(), []
+    for linha in _RE_LINHA_CANDIDATO.findall(sdp or ""):
+        b = linha.split()
+        if len(b) < 8:
+            continue
+        chave = (b[2].lower(), b[4], b[5], b[1])
+        if chave not in vistos:
+            vistos.add(chave)
+            out.append(linha.strip())
+    return out
+
+
 def rota(tipo_local, tipo_remoto):
     """Pelo par de endereços que o ICE escolheu: se um dos lados é o retransmissor, nada vai direto."""
     return "retransmitida" if "relay" in (tipo_local, tipo_remoto) else "direta"
