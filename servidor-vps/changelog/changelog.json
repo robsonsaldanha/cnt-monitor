@@ -1,4 +1,8 @@
 [
+  {"versao": "3.16.5", "data": "2026-12-09", "itens": [
+    {"tipo": "correcao", "texto": "Acesso remoto: entre computadores em redes diferentes, a conexão não terminava e o pedido para permitir o acesso não aparecia. O computador que recebe a conexão passa a usar todos os caminhos que o técnico informa, e a conexão volta a fechar."},
+    {"tipo": "melhoria", "texto": "Modo debug: o registro do acesso remoto mostra mais detalhes da conexão, para facilitar o suporte."}
+  ]},
   {"versao": "3.16.4", "data": "2026-12-04", "itens": [
     {"tipo": "melhoria", "texto": "Ajustes internos de manutenção. Nada muda no uso do programa."}
   ]},

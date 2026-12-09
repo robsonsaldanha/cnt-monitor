@@ -694,6 +694,64 @@ def teste_diagnostico_da_conexao():
     assert "não alcança" in c({"servidor": True, "turn_udp": False, "turn_tcp": False, "turn_tls": False})
     assert "porta 443" in c({"servidor": True, "turn_udp": False, "turn_tcp": False, "turn_tls": True})
 
+def teste_enderecos_por_parte_e_sem_repetir():
+    sdp = ("m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:0\r\n"
+           "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:1\r\n"
+           "a=candidate:1 1 udp 2130706431 192.168.0.5 50000 typ host\r\n"
+           "a=candidate:3 1 udp 16777215 198.51.100.7 49200 typ relay raddr 0.0.0.0 rport 0\r\n"
+           "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:2\r\n"
+           "a=candidate:9 1 udp 2130706431 192.168.0.5 50000 typ host\r\n")       # o mesmo endereço repetido
+    assert remoto.candidatos_por_parte(sdp) == [
+        {"mid": "0", "tipo": "video", "resumo": "nenhum endereço"},
+        {"mid": "1", "tipo": "application", "resumo": "host/udp 1, relay/udp 1"},
+        {"mid": "2", "tipo": "video", "resumo": "host/udp 1"}]
+    assert remoto.candidatos_unicos(sdp) == ["1 1 udp 2130706431 192.168.0.5 50000 typ host",
+                                             "3 1 udp 16777215 198.51.100.7 49200 typ relay raddr 0.0.0.0 rport 0"]
+    assert remoto.candidatos_unicos("") == [] and remoto.candidatos_por_parte("") == []
+
+
+def _so_na_ultima_parte(sdp):
+    """Resposta com os endereços do técnico só na última parte (m=): o aiortc descartava todos com o BUNDLE."""
+    import re
+    partes = re.split(r"(?=^m=)", sdp, flags=re.M)
+    cands = "".join(re.findall(r"^a=candidate:[^\r\n]*\r?\n", partes[1], flags=re.M))
+    limpas = [re.sub(r"^a=(candidate:|end-of-candidates)[^\r\n]*\r?\n", "", p, flags=re.M) for p in partes[1:]]
+    limpas[-1] += cands
+    return partes[0] + "".join(limpas)
+
+
+def teste_agente_usa_enderecos_de_qualquer_parte_da_resposta():
+    """Pares ICE (0) no PC atendido entre redes diferentes: sem pares este lado não testa caminho nenhum."""
+    import asyncio
+    from PIL import Image
+    from aiortc import RTCPeerConnection, RTCSessionDescription
+    import remoto_agente as ra
+
+    async def rodar():
+        estados, logs = [], []
+        agente = ra.Agente(estados.append, stun=(), capturar=lambda i: Image.new("RGB", (64, 36), (255, 255, 255)),
+                           entrada=ra.Entrada(lambda *a: None, lambda *a: None), monitores=[_MON1], area=AreaFalsa(),
+                           ao_log=logs.append)
+        tec = RTCPeerConnection()
+        try:
+            await agente.iniciar()
+            oferta = remoto.ler_convite(estados[-1]["convite"])
+            await tec.setRemoteDescription(RTCSessionDescription(sdp=oferta, type="offer"))
+            await tec.setLocalDescription(await tec.createAnswer())
+            await agente.comando({"cmd": "resposta", "codigo": remoto.resposta(_so_na_ultima_parte(tec.localDescription.sdp))})
+            assert estados[-1]["estado"] == "conectando", estados[-1]
+            pares = [len(t._connection._check_list) for t in agente.pc._RTCPeerConnection__iceTransports]
+            assert pares and all(pares), (pares, logs)
+            assert any("vieram de outra parte da resposta" in x for x in logs), logs
+            assert any(x.startswith("resposta por parte: 0 ") and "1 application: host/udp" in x for x in logs), logs
+            assert not any("192.168" in x or "127.0.0" in x for x in logs if x.startswith(("ligação", "resposta por")))
+        finally:
+            await agente.encerrar()
+            await tec.close()
+
+    asyncio.run(rodar())
+
+
 def teste_agente_usa_o_retransmissor_por_tcp():
     """O aiortc só usa o primeiro TURN da lista: o TCP vai na frente, senão rede que bloqueia UDP fica sem saída."""
     import remoto_agente as ra
